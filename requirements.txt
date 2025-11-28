@@ -1,0 +1,9 @@
+fastf1>=3.2
+pandas
+matplotlib
+seaborn
+plotly
+streamlit>=1.30
+pandas-stubs
+numpy
+pyarrow  # speeds up parquet saves
