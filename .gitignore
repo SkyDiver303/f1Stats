@@ -1,0 +1,63 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+*.class
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+pip-log.txt
+pip-delete-this-directory.txt
+.tox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.log
+.mypy_cache/
+.pytest_cache/
+.hypothesis/
+
+# Virtual environment (you have this)
+venv/
+env/
+.venv/
+
+# Streamlit
+.streamlit/
+streamlit_config.toml
+
+# FastF1 cache (this can be HUGE — 5+ GB)
+cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# VS Code
+.vscode/
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# Mac
+.DS_Store
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# Data folders (if you save CSVs later)
+data/*.csv
+data/*.parquet
+
+# Build / dist
+build/
+dist/
+*.egg-info/
+cache/fastf1_http_cache.sqlite
