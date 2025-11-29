@@ -22,45 +22,42 @@ if lapNumber > 0 and fastestLapOnly:
     st.warning("Lap number is set above 0, so fastest-lap-only mode has been disabled.")
     fastestLapOnly = False
 
-if st.button("Compare Lapscahe Laps"):
-    with st.spinner("Loading data..."):
-        session = get_session(year, gp, session_type)
-        session.load(telemetry=True)  # This is crucial!
+# In your Streamlit page
+if st.button("Compare Laps"):
+    with st.spinner("Loading session and telemetry..."):
+        session = get_session(year, int(gp), session_type)
+        session.load(telemetry=True, weather=False, messages=False)  # Important!
 
-        # Use pick_drivers() instead of pick_driver() - fixes the warning
-        laps_d1 = session.laps.pick_drivers(driver1)   # ← Fixed
-        laps_d2 = session.laps.pick_drivers(driver2)   # ← Fixed
+        laps1 = session.laps.pick_drivers(driver1)
+        laps2 = session.laps.pick_drivers(driver2)
 
-        if laps_d1.empty or laps_d2.empty:
-            st.error(f"One or both drivers ({driver1}, {driver2}) not found or no laps recorded.")
+        if laps1.empty or laps2.empty:
+            st.error(f"Driver {driver1} or {driver2} not found or has no laps.")
             st.stop()
 
-        # Safely get the desired lap
-        if lapNumber > 0 and not fastestLapOnly:
-            lap1 = laps_d1.pick_lap(lapNumber)
-            lap2 = laps_d2.pick_lap(lapNumber)
-
+        # Get the lap safely
+        if lapNumber > 0:
+            lap1 = laps1.pick_lap(lapNumber)
+            lap2 = laps2.pick_lap(lapNumber)
             if lap1.empty or lap2.empty:
-                st.error(f"Lap {lapNumber} not found for one or both drivers.")
+                st.error(f"Lap {lapNumber} not recorded for one/both drivers.")
                 st.stop()
-
-            lap1 = lap1.squeeze()  # converts single-row DataFrame → Lap object
-            lap2 = lap2.squeeze()
+            lap1, lap2 = lap1.squeeze(), lap2.squeeze()
+            lap_desc = f"Lap {lapNumber}"
         else:
-            lap1 = laps_d1.pick_fastest()   # returns a single Lap directly
-            lap2 = laps_d2.pick_fastest()
-
+            lap1 = laps1.pick_fastest()
+            lap2 = laps2.pick_fastest()
             if lap1 is None or lap2 is None:
-                st.error("No valid fastest lap found with telemetry.")
+                st.error("No fastest lap with telemetry found. Try a Race or Qualifying session.")
                 st.stop()
+            lap_desc = "Fastest Lap"
 
-        # Final safety check
-        if not hasattr(lap1, 'get_telemetry') or not hasattr(lap2, 'get_telemetry'):
-            st.error("Telemetry not available. Try a different session (e.g. Q or R).")
+        # Final check
+        if lap1.telemetry is None or lap2.telemetry is None:
+            st.error("Telemetry not available for these laps. Try Race (R) or Qualifying (Q).")
             st.stop()
 
-        lap_desc = f"Lap {lapNumber}" if (lapNumber > 0 and not fastestLapOnly) else "Fastest Lap"
-        title = f"{driver1} vs {driver2} • {year} Round {gp} {session.name} • {lap_desc}"
+        title = f"{driver1} vs {driver2} | {year} Round {gp} {session.name} | {lap_desc}"
 
         fig = plot_telemetry_comparison(session, lap1, lap2, title)
         st.pyplot(fig)
