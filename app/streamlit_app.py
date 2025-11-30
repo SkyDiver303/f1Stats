@@ -1,5 +1,5 @@
 import streamlit as st
-
+import utils
 st.set_page_config(page_title="F1 Stats Pro", layout="wide")
 
 st.title("F1 Stats Pro")
