@@ -1,5 +1,6 @@
 ﻿import matplotlib.pyplot as plt
 from fastf1 import plotting
+import pandas as pd
 
 plotting.setup_mpl(mpl_timedelta_support=True, color_scheme='fastf1')
 
