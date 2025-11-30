@@ -61,18 +61,25 @@ else:
         lap[i] = fastest
     lap_desc = "Fastest Lap"
 
-# Compare telemetry button
+# After the button
 if st.button("Compare Telemetry", type="primary", use_container_width=True):
     with st.spinner("Loading full telemetry data..."):
-        session.load(telemetry=True, laps=True)
-        tel = {driver: lap.get_telemetry().add_distance() for driver, lap in lap.items()}
+        session.load(telemetry=True, laps=True, weather=True)
+        
+        # Build lap dict (already done above — keep your existing logic)
         title = f"{', '.join(drivers_selected)} | {event_name} {year} | {session.name} | {lap_desc}"
+        
+        # Generate the NEW Plotly figure
         st.session_state["telemetry_fig"] = plot_telemetry_comparison(session, lap, title)
         st.session_state["Additional Info"] = True
-        st.success("Telemetry comparison complete!")
+        st.rerun()  # Optional: forces refresh so graph appears immediately
 
-if st.session_state["telemetry_fig"] is not None:
-    st.pyplot(st.session_state["telemetry_fig"])
+# === DISPLAY THE GRAPH ===
+if st.session_state.get("telemetry_fig") is not None:
+    st.plotly_chart(st.session_state["telemetry_fig"], use_container_width=True)
+    
+    # Optional nice caption
+    st.caption("Hover over the graph to compare values at any point • Drag to zoom • Double-click to reset")
 
 # Additional Info button (expander style – cleaner than a full container)
 if st.session_state.get("Additional Info"):
