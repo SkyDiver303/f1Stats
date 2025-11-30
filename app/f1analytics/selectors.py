@@ -2,6 +2,7 @@ import streamlit as st
 import fastf1
 from datetime import datetime
 import pandas as pd
+from functools import reduce
 
 #catch data for 1 hour to reduce repeated API calls
 @st.cache_data(ttl=3600)
@@ -90,7 +91,7 @@ def selectTwoDrivers(session: fastf1.core.Session, driver1_default="VER", driver
 def select_multiple_drivers(
     session: fastf1.core.Session,
     default_drivers=None,
-    min_selections=2,
+    min_selections=1,
     label="Select Drivers",
     key="multi_drivers"
 ):
@@ -124,15 +125,24 @@ def select_multiple_drivers(
     return selected
 
 # select lap
-def select_lap_mode(session: fastf1.core.Session, driver1: str, driver2: str):
-    laps1 = session.laps.pick_drivers(driver1)
-    laps2 = session.laps.pick_drivers(driver2)
+def select_lap_mode(session: fastf1.core.Session, drivers_selected):
+    laps = {}
+    for i in drivers_selected:
+        if session.laps.pick_driver(i).empty:
+            st.error(f"No laps found for driver {i}.")
+            st.stop()
+        else:
+            laps[i] = session.laps.pick_driver(i)
 
     def valid_laps(laps):
         valid = laps[laps['LapTime'].notna() & (laps['LapTime'] < pd.Timedelta(minutes=10))]
         return sorted(valid['LapNumber'].dropna().astype(int).unique().tolist())
 
-    common_laps = sorted(set(valid_laps(laps1)) & set(valid_laps(laps2)))
+    def commonLaps(*laps_lists):
+        sets = [set(valid_laps(l)) for l in laps_lists]
+        return sorted(reduce(set.intersection, sets))
+    
+    common_laps = commonLaps(laps[i])
 
     mode = st.radio("Lap Selection", ["Fastest Lap", "Specific Lap"], horizontal=True, key="lap_mode")
 
