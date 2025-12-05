@@ -8,10 +8,11 @@ from f1analytics.selectors import (
     select_year, select_event, select_session,
     select_lap_mode, load_session_cached, select_multiple_drivers,
 )
-from f1analytics.plotting import (plot_telemetry_comparison,)
+from f1analytics.plotting import (plot_telemetry_comparison)
+from f1analytics.race_telemetry_comparison import (race_telemetry_comparison)
 from f1analytics.format import (weather_info, driver_lap_info,)
 
-plotting.setup_mpl(mpl_timedelta_support=True, color_scheme='fastf1')
+plotting.setup_mpl(mpl_timedelta_supporti=True, color_scheme='fastf1')
 
 # --- Initialize session state ---
 if "Additional Info" not in st.session_state:
@@ -44,7 +45,7 @@ laps_all = session.laps.pick_drivers(drivers_selected)
 lap = {}
 if selected_lap and selected_lap > 0:
     for i in drivers_selected:
-        driver_laps = laps_all.pick_driver(i)
+        driver_laps = laps_all.pick_drivers(i)
         selected = driver_laps.pick_lap(selected_lap)
         if selected.empty:
             st.error(f"Driver {i} has no lap {selected_lap}")
@@ -53,7 +54,7 @@ if selected_lap and selected_lap > 0:
     lap_desc = f"Lap {selected_lap}"
 else:
     for i in drivers_selected:
-        driver_laps = laps_all.pick_driver(i)
+        driver_laps = laps_all.pick_drivers(i)
         fastest = driver_laps.pick_fastest()
         if fastest is None or fastest.empty:
             st.error(f"No valid lap found for driver {i}")
@@ -61,27 +62,30 @@ else:
         lap[i] = fastest
     lap_desc = "Fastest Lap"
 
-# After the button
-if st.button("Compare Telemetry", type="primary", use_container_width=True):
+#race telemetry comparison
+if st.button("Compare Race Telemetry", type="primary", use_container_width=True):
     with st.spinner("Loading full telemetry data..."):
-        session.load(telemetry=True, laps=True, weather=True)
-        
-        # Build lap dict (already done above — keep your existing logic)
+        session.load(telemetry=True)
+        title = f"{', '.join(drivers_selected)} | {event_name} {year} | {session.name}"
+        st.session_state["race_telemetry_fig"] = race_telemetry_comparison(session, drivers_selected, title)
+      
+
+
+# lap telemetery comparison button
+if st.button("Lap Telemetry", type="primary", use_container_width=True):
+    with st.spinner("Loading full telemetry data..."):
+        session.load(telemetry=True)
         title = f"{', '.join(drivers_selected)} | {event_name} {year} | {session.name} | {lap_desc}"
-        
-        # Generate the NEW Plotly figure
         st.session_state["telemetry_fig"] = plot_telemetry_comparison(session, lap, title)
         st.session_state["Additional Info"] = True
-        st.rerun()  # Optional: forces refresh so graph appears immediately
+        st.rerun()  
 
-# === DISPLAY THE GRAPH ===
+# graph
 if st.session_state.get("telemetry_fig") is not None:
     st.plotly_chart(st.session_state["telemetry_fig"], use_container_width=True)
-    
-    # Optional nice caption
-    st.caption("Hover over the graph to compare values at any point • Drag to zoom • Double-click to reset")
+    st.caption("Hover over the graph to compare values at any point - Drag to zoom - Double-click to reset")
 
-# Additional Info button (expander style – cleaner than a full container)
+# Additional Info 
 if st.session_state.get("Additional Info"):
     with st.expander("Additional Lap & Driver Information", expanded=False):
         st.subheader("Selected Drivers Lap Details")
@@ -107,4 +111,4 @@ if st.session_state.get("Additional Info"):
                         col.metric(label=k, value=v)
         else:
             st.caption("Select one or more drivers to see detailed lap info.")
-        
+
