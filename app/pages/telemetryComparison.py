@@ -63,7 +63,7 @@ else:
     lap_desc = "Fastest Lap"
 
 #race telemetry comparison
-if st.button("Compare Race Telemetry", type="primary", use_container_width=True):
+if st.button("Compare Race Telemetry", type="primary", width='stretch'):
     with st.spinner("Loading full telemetry data..."):
         session.load(telemetry=True)
         title = f"{', '.join(drivers_selected)} | {event_name} {year} | {session.name}"
@@ -72,7 +72,7 @@ if st.button("Compare Race Telemetry", type="primary", use_container_width=True)
 
 
 # lap telemetery comparison button
-if st.button("Lap Telemetry", type="primary", use_container_width=True):
+if st.button("Lap Telemetry", type="primary", width='stretch'):
     with st.spinner("Loading full telemetry data..."):
         session.load(telemetry=True)
         title = f"{', '.join(drivers_selected)} | {event_name} {year} | {session.name} | {lap_desc}"
@@ -82,7 +82,7 @@ if st.button("Lap Telemetry", type="primary", use_container_width=True):
 
 # graph
 if st.session_state.get("telemetry_fig") is not None:
-    st.plotly_chart(st.session_state["telemetry_fig"], use_container_width=True)
+    st.plotly_chart(st.session_state["telemetry_fig"], width='stretch')
     st.caption("Hover over the graph to compare values at any point - Drag to zoom - Double-click to reset")
 
 # Additional Info 

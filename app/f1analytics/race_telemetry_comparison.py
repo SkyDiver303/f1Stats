@@ -7,6 +7,21 @@ import numpy as np
 
 def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry Comparison"):
 
+
+
+
+ 
+
+    # Get the race control messages as a DataFrame
+    messages = session.race_control_messages
+
+    # Display all columns for full details
+    print(messages)
+
+    print(f"\n=== ALL RACE CONTROL MESSAGES - {session.name} ===\n")
+    for idx, msg in session.race_control_messages.iterrows():
+        print(f"{msg['Time'].time()} | {msg['Message']}")
+    print(f"\nTotal messages: {len(session.race_control_messages)}")
     # ================================================================
     # 1. TIRE COLORS
     # ================================================================
@@ -25,7 +40,7 @@ def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry C
     color_map = {}
     used_colors = {}
     for drv in drivers_selected:
-        laps = session.laps.pick_driver(drv)
+        laps = session.laps.pick_drivers(drv)
         if laps.empty: 
             continue
         team_color = plotting.get_team_color(laps.iloc[0]['Team'], session=session)
@@ -53,7 +68,7 @@ def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry C
     # ================================================================
     laps_list = []
     for drv in drivers_selected:
-        driver_laps = session.laps.pick_driver(drv)[['LapNumber', 'LapTime', 'Compound', 'Team']]
+        driver_laps = session.laps.pick_drivers(drv)[['LapNumber', 'LapTime', 'Compound', 'Team']]
         driver_laps = driver_laps.dropna(subset=['LapTime'])
         if driver_laps.empty:
             continue
@@ -227,7 +242,7 @@ def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry C
     fig.add_hline(y=global_mean, line=dict(color="red", width=1.5, dash="dot"),
                   annotation_text=f"Mean: {global_mean:.3f}s", annotation_position="top left")
 
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width='stretch')
     st.caption("Lines break during SC/VSC • Dots = tire compound • Red line = global average")
 
     return fig
