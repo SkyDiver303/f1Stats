@@ -4,24 +4,9 @@ from fastf1 import plotting
 import streamlit as st
 import pandas as pd
 import numpy as np
+from f1analytics.format import get_safety_car_laps
 
 def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry Comparison"):
-
-
-
-
- 
-
-    # Get the race control messages as a DataFrame
-    messages = session.race_control_messages
-
-    # Display all columns for full details
-    print(messages)
-
-    print(f"\n=== ALL RACE CONTROL MESSAGES - {session.name} ===\n")
-    for idx, msg in session.race_control_messages.iterrows():
-        print(f"{msg['Time'].time()} | {msg['Message']}")
-    print(f"\nTotal messages: {len(session.race_control_messages)}")
     # ================================================================
     # 1. TIRE COLORS
     # ================================================================
@@ -93,80 +78,9 @@ def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry C
     print("Running SC/VSC detection...")          # ← YOU WILL SEE THIS
 
     sc_periods = []
-    vsc_periods = []
-
-    # ——— Method 1: session.status (2018+) ———
-    if hasattr(session, 'status') and session.status is not None and not session.status.empty:
-        print("   → Using session.status")
-        status = session.status.copy()
-        status['Lap'] = pd.to_numeric(status['Lap'], errors='coerce')
-
-        in_sc = in_vsc = False
-        sc_start = vsc_start = None
-
-        for _, row in status.iterrows():
-            lap = row['Lap']
-            msg = str(row['Message']).upper()
-
-            if 'SAFETY CAR DEPLOYED' in msg:
-                in_sc, sc_start = True, lap
-                if in_vsc:
-                    vsc_periods.append((vsc_start, lap))
-                    in_vsc = False
-
-            elif 'VIRTUAL SAFETY CAR DEPLOYED' in msg:
-                in_vsc, vsc_start = True, lap
-                if in_sc:
-                    sc_periods.append((sc_start, lap))
-                    in_sc = False
-
-            elif any(x in msg for x in ['SAFETY CAR IN THIS LAP', 'ALL CLEAR', 'GREEN FLAG']):
-                if in_sc:
-                    sc_periods.append((sc_start, lap + 1))
-                    in_sc = False
-                if in_vsc:
-                    vsc_periods.append((vsc_start, lap))
-                    in_vsc = False
-
-            elif 'VIRTUAL SAFETY CAR ENDING' in msg and in_vsc:
-                vsc_periods.append((vsc_start, lap + 1))
-                in_vsc = False
-
-        total_laps = session.total_laps or df['LapNumber'].max()
-        if in_sc:
-            sc_periods.append((sc_start, total_laps + 2))
-        if in_vsc:
-            vsc_periods.append((vsc_start, total_laps + 2))
-
-    # ——— Method 2: Fallback via huge lap time jumps ———
-    if not sc_periods and not vsc_periods:
-        print("   → Falling back to lap-time spike detection")
-        times = df.groupby('LapNumber')['LapTimeSeconds'].median()
-        median_normal = times.quantile(0.5)
-        slow_laps = times[times > median_normal * 2.4].index
-
-        if len(slow_laps) > 0:
-            # Group consecutive slow laps
-            periods = []
-            start = slow_laps[0]
-            prev = slow_laps[0]
-            for lap in slow_laps[1:]:
-                if lap <= prev + 2:
-                    prev = lap
-                else:
-                    periods.append((start, prev + 1))
-                    start = prev = lap
-            periods.append((start, prev + 1))
-
-            # Long = SC, short = VSC
-            for s, e in periods:
-                if e - s >= 5:
-                    sc_periods.append((s, e))
-                else:
-                    vsc_periods.append((s, e))
-
-    print(f"   → Detected SC periods: {sc_periods}")
-    print(f"   → Detected VSC periods: {vsc_periods}")
+    
+    sc_periods = get_safety_car_laps(session)
+    print(f"Detected SC/VSC laps: {sc_periods}")  # ← AND THIS
 
     # ================================================================
     # 5. PLOT
@@ -187,7 +101,7 @@ def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry C
         current = []
         for _, row in drv_data.iterrows():
             lap = int(row['LapNumber'])
-            if any(s <= lap <= e for s, e in sc_periods + vsc_periods):
+            if any(s <= lap <= e for s, e in sc_periods):
                 if current:
                     segments.append(pd.DataFrame(current))
                     current = []
@@ -222,10 +136,6 @@ def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry C
     for start, end in sc_periods:
         fig.add_vrect(x0=start-0.5, x1=end+0.5, fillcolor="#FFD700", opacity=0.45,
                       annotation_text="SC", annotation_position="top", layer="below")
-
-    for start, end in vsc_periods:
-        fig.add_vrect(x0=start-0.5, x1=end+0.5, fillcolor="#FFFF00", opacity=0.25,
-                      annotation_text="VSC", annotation_position="top", layer="below")
 
     # Layout
     fig.update_layout(

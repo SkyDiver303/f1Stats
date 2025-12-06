@@ -1,5 +1,6 @@
 import matplotlib.pyplot as plt
 from fastf1 import plotting
+import fastf1 as ff1
 import pandas as pd
 
 #Weather information extraction
@@ -67,5 +68,58 @@ def driver_lap_info(drivers_selected, lap_dict):
 
     return info
 
-
+def get_safety_car_laps(session: ff1.core.Session) -> list[int]:
+    """
+    A robust and reusable function to detect laps under Safety Car (SC) or Virtual Safety Car (VSC).
+    
+    This function identifies laps where the track status included SC ('4') or VSC ('6' or '7') at any point during the lap.
+    It returns a sorted list of unique lap numbers that were affected by SC or VSC periods.
+    
+    The 'length' of safety car periods can be derived from the length of this list (total laps affected)
+    or by grouping consecutive laps to find individual period lengths if needed.
+    
+    Parameters:
+    - session: fastf1.core.Session - The loaded FastF1 session object (e.g., race session).
+    
+    Returns:
+    - list[int]: Sorted list of lap numbers under SC or VSC.
+    
+    Example usage:
+    import fastf1 as ff1
+    session = ff1.get_session(2023, 'Monza', 'R')
+    session.load()
+    sc_laps = get_safety_car_laps(session)
+    print(sc_laps)
+    print(f"Total laps under SC/VSC: {len(sc_laps)}")
+    """
+    # Ensure laps are loaded
+    if session.laps.empty:
+        session.load(laps=True, telemetry=False, weather=False, messages=False)
+    
+    laps = session.laps
+    
+    # TrackStatus is a string of unique status codes active during the lap
+    # We look for '4' (SC), '6' (VSC deployed), '7' (VSC ending - still under VSC)
+    mask = laps['TrackStatus'].str.contains('[467]', na=False)
+    
+    # Get unique lap numbers, convert to int, sort
+    sc_laps = sorted(laps[mask]['LapNumber'].dropna().astype(int).unique().tolist())
+    
+    if not sc_laps:
+        return []
+    
+    # Group into consecutive periods
+    periods = []
+    start = sc_laps[0]
+    prev = sc_laps[0]
+    for lap in sc_laps[1:]:
+        if lap == prev + 1:
+            prev = lap
+        else:
+            periods.append((start, prev))
+            start = lap
+            prev = lap
+    periods.append((start, prev))
+    
+    return periods
 
