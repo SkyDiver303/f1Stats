@@ -1,4 +1,5 @@
 # pages/telemetry_comparison.py
+
 import streamlit as st
 import utils
 import fastf1
@@ -8,22 +9,26 @@ from f1analytics.selectors import (
     select_year, select_event, select_session,
     select_lap_mode, load_session_cached, select_multiple_drivers,
 )
-from f1analytics.plotting import (plot_telemetry_comparison)
-from f1analytics.race_telemetry_comparison import (race_telemetry_comparison)
-from f1analytics.format import (weather_info, driver_lap_info,)
+from f1analytics.plotting import plot_telemetry_comparison
+from f1analytics.race_telemetry_comparison import race_telemetry_comparison
+from f1analytics.format import weather_info, driver_lap_info
+import copy
 
-plotting.setup_mpl(mpl_timedelta_supporti=True, color_scheme='fastf1')
+# --- Streamlit / plotting setup ---
+st.set_page_config(page_title="F1 Telemetry Comparison", layout="wide")
+plotting.setup_mpl(mpl_timedelta_support=True, color_scheme="fastf1")
+
+st.title("F1 Telemetry Comparison")
 
 # --- Initialize session state ---
 if "Additional Info" not in st.session_state:
     st.session_state["Additional Info"] = False
+if "race_telemetry_fig" not in st.session_state:
+    st.session_state["race_telemetry_fig"] = None
 if "telemetry_fig" not in st.session_state:
     st.session_state["telemetry_fig"] = None
 
-st.set_page_config(page_title="F1 Telemetry Comparison", layout="wide")
-st.title("F1 Telemetry Comparison")
-
-# Select year, event, session, drivers
+# --- Select year, event, session, drivers ---
 col1, col2, col3, col4 = st.columns(4)
 with col1:
     year = select_year()
@@ -39,57 +44,103 @@ drivers_selected = select_multiple_drivers(session)
 
 with col4:
     selected_lap = select_lap_mode(session, drivers_selected)
-    print("selected lap:", selected_lap)
 
+# --- Resolve which lap(s) to use ---
 laps_all = session.laps.pick_drivers(drivers_selected)
 lap = {}
+
 if selected_lap and selected_lap > 0:
-    for i in drivers_selected:
-        driver_laps = laps_all.pick_drivers(i)
+    # Explicit lap selected
+    for drv in drivers_selected:
+        driver_laps = laps_all.pick_drivers(drv)
         selected = driver_laps.pick_lap(selected_lap)
         if selected.empty:
-            st.error(f"Driver {i} has no lap {selected_lap}")
+            st.error(f"Driver {drv} has no lap {selected_lap}")
             st.stop()
-        lap[i] = selected.iloc[0]
+        lap[drv] = selected.iloc[0]
     lap_desc = f"Lap {selected_lap}"
 else:
-    for i in drivers_selected:
-        driver_laps = laps_all.pick_drivers(i)
+    # Fall back to fastest lap
+    for drv in drivers_selected:
+        driver_laps = laps_all.pick_drivers(drv)
         fastest = driver_laps.pick_fastest()
         if fastest is None or fastest.empty:
-            st.error(f"No valid lap found for driver {i}")
+            st.error(f"No valid lap found for driver {drv}")
             st.stop()
-        lap[i] = fastest
+        lap[drv] = fastest
     lap_desc = "Fastest Lap"
 
-#race telemetry comparison
-if st.button("Compare Race Telemetry", type="primary", width='stretch'):
-    with st.spinner("Loading full telemetry data..."):
-        session.load(telemetry=True)
-        title = f"{', '.join(drivers_selected)} | {event_name} {year} | {session.name}"
-        st.session_state["race_telemetry_fig"] = race_telemetry_comparison(session, drivers_selected, title)
-      
+# ============================================================
+#   RACE TELEMETRY SECTION (Button 1 + Graph 1)
+# ============================================================
+race_container = st.container()
+with race_container:
+    race_clicked = st.button(
+        "Compare Race Telemetry",
+        type="primary",
+        use_container_width=True,
+        key="btn_race",
+    )
 
+    if race_clicked:
+        with st.spinner("Loading full telemetry data..."):
+            # Load full telemetry once on demand
+            session.load(telemetry=True)
+            title = f"{', '.join(drivers_selected)} | {event_name} {year} | {session.name}"
 
-# lap telemetery comparison button
-if st.button("Lap Telemetry", type="primary", width='stretch'):
-    with st.spinner("Loading full telemetry data..."):
-        session.load(telemetry=True)
-        title = f"{', '.join(drivers_selected)} | {event_name} {year} | {session.name} | {lap_desc}"
-        st.session_state["telemetry_fig"] = plot_telemetry_comparison(session, lap, title)
-        st.session_state["Additional Info"] = True
-        st.rerun()  
+            # IMPORTANT: race_telemetry_comparison must ONLY return a fig
+            fig = race_telemetry_comparison(session, drivers_selected, title)
+            st.session_state["race_telemetry_fig"] = fig
 
-# graph
-if st.session_state.get("telemetry_fig") is not None:
-    st.plotly_chart(st.session_state["telemetry_fig"], width='stretch')
-    st.caption("Hover over the graph to compare values at any point - Drag to zoom - Double-click to reset")
+    # Draw race telemetry exactly once per rerun
+    race_fig = st.session_state.get("race_telemetry_fig")
+    if race_fig is not None:
+        # Deep copy prevents weird UI issues with Plotly modebar/buttons
+        st.plotly_chart(
+            copy.deepcopy(race_fig),
+            use_container_width=True,
+            key="race_telemetry_plot",
+        )
 
-# Additional Info 
+# ============================================================
+#   LAP TELEMETRY SECTION (Button 2 + Graph 2)
+# ============================================================
+lap_container = st.container()
+with lap_container:
+    lap_clicked = st.button(
+        "Lap Telemetry",
+        type="primary",
+        use_container_width=True,
+        key="btn_lap",
+    )
+
+    if lap_clicked:
+        with st.spinner("Loading full telemetry data..."):
+            session.load(telemetry=True)
+            title = (
+                f"{', '.join(drivers_selected)} | {event_name} {year} | "
+                f"{session.name} | {lap_desc}"
+            )
+
+            lap_fig = plot_telemetry_comparison(session, lap, title)
+            st.session_state["telemetry_fig"] = lap_fig
+            st.session_state["Additional Info"] = True
+
+    lap_fig = st.session_state.get("telemetry_fig")
+    if lap_fig is not None:
+        st.plotly_chart(
+            copy.deepcopy(lap_fig),
+            use_container_width=True,
+            key="lap_telemetry_plot",
+        )
+
+# ============================================================
+#   ADDITIONAL INFO
+# ============================================================
 if st.session_state.get("Additional Info"):
     with st.expander("Additional Lap & Driver Information", expanded=False):
-        st.subheader("Selected Drivers Lap Details")
-        with st.expander(f"Session Weather Information", expanded=False):
+        # Weather Info
+        with st.expander("Session Weather Information", expanded=False):
             st.subheader("Weather")
             weather = weather_info(session_data=session)
             if "Weather" in weather:
@@ -98,17 +149,18 @@ if st.session_state.get("Additional Info"):
                 for key, value in weather.items():
                     st.metric(label=key, value=value)
 
+        # Driver lap details
         st.subheader("Selected Drivers Lap Details")
-        if drivers_selected:                              
+        if drivers_selected:
             driver_info = driver_lap_info(drivers_selected, lap)
             for driver_code, info in driver_info.items():
                 with st.expander(f"{driver_code} - ({info['Team']})"):
                     c1, c2 = st.columns(2)
-                    for i, (k, v) in enumerate(info.items()):
-                        col = c1 if i % 2 == 0 else c2
+                    for idx, (k, v) in enumerate(info.items()):
+                        # Skip non-metric fields
                         if k in ["tirelife", "Driver", "Team"]:
                             continue
+                        col = c1 if idx % 2 == 0 else c2
                         col.metric(label=k, value=v)
         else:
             st.caption("Select one or more drivers to see detailed lap info.")
-

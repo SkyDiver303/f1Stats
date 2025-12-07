@@ -7,17 +7,13 @@ import numpy as np
 from f1analytics.format import (get_safety_car_laps, driver_color_map, tire_map)
 
 def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry Comparison"):
-    # ================================================================
-    # 1. TIRE LABELS
-    # ================================================================
+    #declear variables
     tire_labels = tire_map(session)
-    # ================================================================
-    # 2. TEAM-BASED LINE COLORS (same logic as before)
-    # ================================================================
     color_map = driver_color_map(session, drivers_selected)
-    # ================================================================
-    # 3. BUILD LAP DATA + COMPOUND
-    # ================================================================
+    sc_periods = get_safety_car_laps(session)
+
+    
+    #lap data
     laps_list = []
     for drv in drivers_selected:
         driver_laps = session.laps.pick_drivers(drv)[['LapNumber', 'LapTime', 'Compound', 'Team']]
@@ -28,22 +24,17 @@ def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry C
         driver_laps['LapTimeSeconds'] = driver_laps['LapTime'].dt.total_seconds()
         driver_laps['Compound'] = driver_laps['Compound'].apply(lambda x: 'UNKNOWN' if pd.isna(x) or str(x).lower() == 'nan' else x)
         laps_list.append(driver_laps)
+
     if not laps_list:
         st.error("No valid lap times found.")
         return None
+
     df = pd.concat(laps_list, ignore_index=True)
     global_mean = df['LapTimeSeconds'].mean()
     margin = max(30, df['LapTimeSeconds'].std() * 3)
     y_min = global_mean - margin
     y_max = global_mean + margin
-    # ================================================================
-    # 4. ROBUST SC / VSC DETECTION (NOW GUARANTEED TO RUN)
-    # ================================================================
-    print("Running SC/VSC detection...")          # ← YOU WILL SEE THIS
-    sc_periods = []
-   
-    sc_periods = get_safety_car_laps(session)
-    print(f"Detected SC/VSC laps: {sc_periods}")  # ← AND THIS
+
     # ================================================================
     # 5. PLOT
     # ================================================================
@@ -104,10 +95,11 @@ def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry C
             ))
 
     # SC / VSC shading
+    
     for start, end in sc_periods:
         fig.add_vrect(x0=start-0.5, x1=end+0.5, fillcolor="#FFD700", opacity=0.45,
                       annotation_text="SC", annotation_position="top", layer="below")
-
+    
     # Layout
     fig.update_layout(
         height=1000,
@@ -122,8 +114,5 @@ def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry C
 
     fig.add_hline(y=global_mean, line=dict(color="red", width=1.5, dash="dot"),
                   annotation_text=f"Mean: {global_mean:.3f}s", annotation_position="top left")
-
-    st.plotly_chart(fig, width='stretch')
-    st.caption("Lines break during SC/VSC • Dots = tire compound • Red line = global average")
 
     return fig

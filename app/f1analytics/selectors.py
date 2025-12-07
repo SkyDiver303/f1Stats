@@ -113,11 +113,11 @@ def select_multiple_drivers(
 def select_lap_mode(session: fastf1.core.Session, drivers_selected):
     laps = {}
     for i in drivers_selected:
-        if session.laps.pick_driver(i).empty:
+        if session.laps.pick_drivers(i).empty:
             st.error(f"No laps found for driver {i}.")
             st.stop()
         else:
-            laps[i] = session.laps.pick_driver(i)
+            laps[i] = session.laps.pick_drivers(i)
 
     def valid_laps(laps):
         valid = laps[laps['LapTime'].notna() & (laps['LapTime'] < pd.Timedelta(minutes=10))]
