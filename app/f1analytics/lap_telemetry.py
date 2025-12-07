@@ -6,7 +6,7 @@ import pandas as pd
 import numpy as np
 from f1analytics.format import (driver_color_map)
 
-def plot_telemetry_comparison(session, lap_dict, title="Telemetry Comparison"):
+def lap_telemetry(session, lap_dict, title="Telemetry Comparison"):
     if not lap_dict:
         raise ValueError("No laps provided")
 
@@ -14,7 +14,6 @@ def plot_telemetry_comparison(session, lap_dict, title="Telemetry Comparison"):
     tel = {drv: lp.get_telemetry().add_distance() for drv, lp in lap_dict.items()}
 
     # colors to team
-    print("hello", list(lap_dict.keys()))
     color_map = driver_color_map(session, list(lap_dict.keys()))
 
     # Create subplots

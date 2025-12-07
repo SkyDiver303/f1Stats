@@ -6,12 +6,11 @@ import pandas as pd
 import numpy as np
 from f1analytics.format import (get_safety_car_laps, driver_color_map, tire_map)
 
-def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry Comparison"):
+def race_telemetry(session, drivers_selected, title="Race Telemetry Comparison"):
     #declear variables
     tire_labels = tire_map(session)
     color_map = driver_color_map(session, drivers_selected)
     sc_periods = get_safety_car_laps(session)
-
     
     #lap data
     laps_list = []
@@ -31,7 +30,7 @@ def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry C
 
     df = pd.concat(laps_list, ignore_index=True)
     global_mean = df['LapTimeSeconds'].mean()
-    margin = max(30, df['LapTimeSeconds'].std() * 3)
+    margin = max(20, df['LapTimeSeconds'].std() * 3)
     y_min = global_mean - margin
     y_max = global_mean + margin
 

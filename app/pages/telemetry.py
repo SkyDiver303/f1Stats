@@ -9,20 +9,22 @@ from f1analytics.selectors import (
     select_year, select_event, select_session,
     select_lap_mode, load_session_cached, select_multiple_drivers,
 )
-from f1analytics.plotting import plot_telemetry_comparison
-from f1analytics.race_telemetry_comparison import race_telemetry_comparison
+from f1analytics.lap_telemetry import lap_telemetry
+from f1analytics.race_telemetry import race_telemetry
 from f1analytics.format import weather_info, driver_lap_info
 import copy
 
 # --- Streamlit / plotting setup ---
-st.set_page_config(page_title="F1 Telemetry Comparison", layout="wide")
+st.set_page_config(page_title="F1 Telemetry", layout="wide")
 plotting.setup_mpl(mpl_timedelta_support=True, color_scheme="fastf1")
 
 st.title("F1 Telemetry Comparison")
 
 # --- Initialize session state ---
-if "Additional Info" not in st.session_state:
-    st.session_state["Additional Info"] = False
+if "Additional Lap Info" not in st.session_state:
+    st.session_state["Additional Lap Info"] = False
+if "Additional Race Info" not in st.session_state:
+    st.session_state["Additional Race Info"] = False
 if "race_telemetry_fig" not in st.session_state:
     st.session_state["race_telemetry_fig"] = None
 if "telemetry_fig" not in st.session_state:
@@ -78,7 +80,7 @@ with race_container:
     race_clicked = st.button(
         "Compare Race Telemetry",
         type="primary",
-        use_container_width=True,
+        width='stretch',
         key="btn_race",
     )
 
@@ -89,8 +91,9 @@ with race_container:
             title = f"{', '.join(drivers_selected)} | {event_name} {year} | {session.name}"
 
             # IMPORTANT: race_telemetry_comparison must ONLY return a fig
-            fig = race_telemetry_comparison(session, drivers_selected, title)
-            st.session_state["race_telemetry_fig"] = fig
+            race_fig = race_telemetry(session, drivers_selected, title)
+            st.session_state["race_telemetry_fig"] = race_fig
+            st.session_state["Additional Race Info"] = True
 
     # Draw race telemetry exactly once per rerun
     race_fig = st.session_state.get("race_telemetry_fig")
@@ -98,9 +101,15 @@ with race_container:
         # Deep copy prevents weird UI issues with Plotly modebar/buttons
         st.plotly_chart(
             copy.deepcopy(race_fig),
-            use_container_width=True,
+            width='stretch',
             key="race_telemetry_plot",
         )
+
+#additional race info section
+if st.session_state.get("Additional Race Info"):
+
+    with st.expander("Additional Race Information", expanded=False):
+        st.subheader("tbd")
 
 # ============================================================
 #   LAP TELEMETRY SECTION (Button 2 + Graph 2)
@@ -110,7 +119,7 @@ with lap_container:
     lap_clicked = st.button(
         "Lap Telemetry",
         type="primary",
-        use_container_width=True,
+        width='stretch',
         key="btn_lap",
     )
 
@@ -122,22 +131,20 @@ with lap_container:
                 f"{session.name} | {lap_desc}"
             )
 
-            lap_fig = plot_telemetry_comparison(session, lap, title)
+            lap_fig = lap_telemetry(session, lap, title)
             st.session_state["telemetry_fig"] = lap_fig
-            st.session_state["Additional Info"] = True
+            st.session_state["Additional Lap Info"] = True
 
     lap_fig = st.session_state.get("telemetry_fig")
     if lap_fig is not None:
         st.plotly_chart(
             copy.deepcopy(lap_fig),
-            use_container_width=True,
+            width='stretch',
             key="lap_telemetry_plot",
         )
 
-# ============================================================
-#   ADDITIONAL INFO
-# ============================================================
-if st.session_state.get("Additional Info"):
+#additional lap info section
+if st.session_state.get("Additional Lap Info"):
     with st.expander("Additional Lap & Driver Information", expanded=False):
         # Weather Info
         with st.expander("Session Weather Information", expanded=False):
