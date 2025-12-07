@@ -123,3 +123,63 @@ def get_safety_car_laps(session: ff1.core.Session) -> list[int]:
     
     return periods
 
+
+def driver_color_map(session, drivers_selected):
+    """Assign unique line colors and dash styles per driver based on team color."""
+    color_map = {}
+    used_colors = {}
+
+    for drv in drivers_selected:
+        laps = session.laps.pick_drivers(drv)
+        if laps.empty:
+            continue
+
+        # Get base team color (fallback to driver color, then grey)
+        team_color = plotting.get_team_color(laps.iloc[0]['Team'], session=session)
+        if not team_color:
+            team_color = plotting.get_driver_color(drv, session=session) or '#808080'
+
+        # Handle color variation if same team
+        if team_color not in used_colors:
+            used_colors[team_color] = 0
+            final_color = team_color
+            dash = 'solid'
+        else:
+            used_colors[team_color] += 1
+            brightness = 0.7 if used_colors[team_color] == 1 else 1.4
+            r, g, b = [int(team_color.lstrip('#')[i:i+2], 16) for i in (0, 2, 4)]
+            r = max(0, min(255, int(r * brightness)))
+            g = max(0, min(255, int(g * brightness)))
+            b = max(0, min(255, int(b * brightness)))
+            final_color = f"#{r:02x}{g:02x}{b:02x}"
+            dash = 'dash' if used_colors[team_color] == 1 else 'dot'
+
+        color_map[drv] = (final_color, dash)
+
+    return color_map
+
+def tire_map(session):
+    """
+    Returns a mapping of tire compounds available in the session.
+    For sessions from 2019 onwards, it includes the specific true compound (e.g., 'HARD (C1)') where applicable.
+    For older sessions, it uses the legacy compound names (e.g., 'SUPERSOFT', 'ULTRASOFT').
+    Handles intermediates, wets, and unknowns uniformly.
+    """
+    laps = session.laps
+    available_tires = {}
+    compounds = laps['Compound'].unique()
+    
+    for compound in compounds:
+        if compound in ['INTERMEDIATE', 'WET', 'UNKNOWN']:
+            available_tires[compound] = compound
+        else:
+            if 'TrueCompound' in laps.columns:
+                true_comp = laps[laps['Compound'] == compound]['TrueCompound'].dropna().unique()
+                if len(true_comp) > 0:
+                    available_tires[compound] = f"{compound} ({true_comp[0]})"
+                else:
+                    available_tires[compound] = compound
+            else:
+                available_tires[compound] = compound
+    
+    return available_tires

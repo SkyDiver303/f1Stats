@@ -4,50 +4,17 @@ from fastf1 import plotting
 import streamlit as st
 import pandas as pd
 import numpy as np
-from f1analytics.format import get_safety_car_laps
+from f1analytics.format import (get_safety_car_laps, driver_color_map, tire_map)
 
 def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry Comparison"):
     # ================================================================
-    # 1. TIRE COLORS
+    # 1. TIRE LABELS
     # ================================================================
-    TIRE_COLORS = {
-        'SOFT':         '#FF3333',
-        'MEDIUM':       '#FFFF33',
-        'HARD':         '#FFFFFF',
-        'INTERMEDIATE': '#33AA33',
-        'WET':          '#3366FF',
-        'UNKNOWN':      '#888888',
-    }
-
+    tire_labels = tire_map(session)
     # ================================================================
     # 2. TEAM-BASED LINE COLORS (same logic as before)
     # ================================================================
-    color_map = {}
-    used_colors = {}
-    for drv in drivers_selected:
-        laps = session.laps.pick_drivers(drv)
-        if laps.empty: 
-            continue
-        team_color = plotting.get_team_color(laps.iloc[0]['Team'], session=session)
-        if not team_color:
-            team_color = plotting.get_driver_color(drv, session=session) or '#808080'
-
-        if team_color not in used_colors:
-            used_colors[team_color] = 0
-            final_color = team_color
-            dash = 'solid'
-        else:
-            used_colors[team_color] += 1
-            brightness = 0.7 if used_colors[team_color] == 1 else 1.4
-            r, g, b = [int(team_color.lstrip('#')[i:i+2], 16) for i in (0, 2, 4)]
-            r = max(0, min(255, int(r * brightness)))
-            g = max(0, min(255, int(g * brightness)))
-            b = max(0, min(255, int(b * brightness)))
-            final_color = f"#{r:02x}{g:02x}{b:02x}"
-            dash = 'dash' if used_colors[team_color] == 1 else 'dot'
-
-        color_map[drv] = (final_color, dash)
-
+    color_map = driver_color_map(session, drivers_selected)
     # ================================================================
     # 3. BUILD LAP DATA + COMPOUND
     # ================================================================
@@ -59,29 +26,24 @@ def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry C
             continue
         driver_laps['Driver'] = drv
         driver_laps['LapTimeSeconds'] = driver_laps['LapTime'].dt.total_seconds()
-        driver_laps['Compound'] = driver_laps['Compound'].fillna('UNKNOWN')
+        driver_laps['Compound'] = driver_laps['Compound'].apply(lambda x: 'UNKNOWN' if pd.isna(x) or str(x).lower() == 'nan' else x)
         laps_list.append(driver_laps)
-
     if not laps_list:
         st.error("No valid lap times found.")
         return None
-
     df = pd.concat(laps_list, ignore_index=True)
     global_mean = df['LapTimeSeconds'].mean()
     margin = max(30, df['LapTimeSeconds'].std() * 3)
     y_min = global_mean - margin
     y_max = global_mean + margin
-
     # ================================================================
     # 4. ROBUST SC / VSC DETECTION (NOW GUARANTEED TO RUN)
     # ================================================================
     print("Running SC/VSC detection...")          # ← YOU WILL SEE THIS
-
     sc_periods = []
-    
+   
     sc_periods = get_safety_car_laps(session)
     print(f"Detected SC/VSC laps: {sc_periods}")  # ← AND THIS
-
     # ================================================================
     # 5. PLOT
     # ================================================================
@@ -110,7 +72,15 @@ def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry C
         if current:
             segments.append(pd.DataFrame(current))
 
+
         for i, seg in enumerate(segments):
+            if seg.empty:
+                continue
+            # Get colors and labels per point
+            point_colors = seg['Compound'].apply(lambda c: '#808080' if c == 'UNKNOWN' else plotting.get_compound_color(c, session=session)).tolist()
+            point_labels = seg['Compound'].map(tire_labels).fillna('UNKNOWN').tolist()
+            # Border widths based on colors
+            border_widths = [2 if (isinstance(c, str) and c.lower() in ['#ffffff', 'white']) else 1 for c in point_colors]
             fig.add_trace(go.Scatter(
                 x=seg['LapNumber'],
                 y=seg['LapTimeSeconds'],
@@ -121,12 +91,13 @@ def race_telemetry_comparison(session, drivers_selected, title="Race Telemetry C
                 line=dict(color=line_color, width=3, dash=dash),
                 marker=dict(
                     size=10,
-                    color=seg['Compound'].map(TIRE_COLORS),
-                    line=dict(width=2, color='black') if seg['Compound'].iloc[0] == 'HARD' else dict(width=1, color='black')
+                    color=point_colors,
+                    line=dict(width=border_widths, color='black')
                 ),
+                customdata=point_labels,
                 hovertemplate=(
                     f"<b>{label}</b><br>"
-                    f"Tire: {seg['Compound'].iloc[0]}<br>"
+                    "Tire: %{customdata}<br>"
                     "Lap: %{x}<br>"
                     "Time: %{y:.3f}s<extra></extra>"
                 )

@@ -73,21 +73,6 @@ def select_session(year: int, event_name: str):
         key="session"
     )
 
-#select 2 drivers
-def selectTwoDrivers(session: fastf1.core.Session, driver1_default="VER", driver2_default="LEC"):
-    drivers = sorted(session.laps['Driver'].dropna().unique().tolist())
-    if not drivers:
-        st.error("No drivers found in this session.")
-        st.stop()
-
-    col1, col2 = st.columns(2)
-    with col1:
-        d1 = st.selectbox("Driver 1", drivers, index=drivers.index(driver1_default) if driver1_default in drivers else 0)
-    with col2:
-        d2 = st.selectbox("Driver 2", drivers, index=drivers.index(driver2_default) if driver2_default in drivers else 0)
-
-    return d1, d2
-
 def select_multiple_drivers(
     session: fastf1.core.Session,
     default_drivers=None,
@@ -153,3 +138,4 @@ def select_lap_mode(session: fastf1.core.Session, drivers_selected):
         return st.selectbox("Lap Number", common_laps, key="lap_number")
     return None
 
+   
