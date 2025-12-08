@@ -72,9 +72,6 @@ else:
         lap[drv] = fastest
     lap_desc = "Fastest Lap"
 
-# ============================================================
-#   RACE TELEMETRY SECTION (Button 1 + Graph 1)
-# ============================================================
 race_container = st.container()
 with race_container:
     race_clicked = st.button(
@@ -84,32 +81,45 @@ with race_container:
         key="btn_race",
     )
 
+    # Load telemetry only once when button is clicked
     if race_clicked:
         with st.spinner("Loading full telemetry data..."):
-            # Load full telemetry once on demand
             session.load(telemetry=True)
-            title = f"{', '.join(drivers_selected)} | {event_name} {year} | {session.name}"
-
-            # IMPORTANT: race_telemetry_comparison must ONLY return a fig
-            race_fig = race_telemetry(session, drivers_selected, title)
-            st.session_state["race_telemetry_fig"] = race_fig
+            st.session_state["race_loaded"] = True  # mark telemetry as ready
             st.session_state["Additional Race Info"] = True
 
-    # Draw race telemetry exactly once per rerun
-    race_fig = st.session_state.get("race_telemetry_fig")
-    if race_fig is not None:
-        # Deep copy prevents weird UI issues with Plotly modebar/buttons
+    # Additional options (always visible once telemetry loaded)
+    if st.session_state.get("Additional Race Info"):
+
+        show_sc = st.checkbox("Don't Show Safety Car Periods", value=True)
+        show_pit_stop = st.checkbox("Show Pit Stop", value=False)
+        show_first_lap = st.checkbox("Show First Lap", value=False)
+
+        # Build a small "options" list to pass into your telemetry function
+        info = [show_sc, show_pit_stop, show_first_lap]
+
+        # Only compute figure when telemetry is loaded
+        if st.session_state.get("race_loaded"):
+            title = f"{', '.join(drivers_selected)} | {event_name} {year} | {session.name}"
+
+            # ALWAYS recompute chart with the current checkbox values
+            race_fig = race_telemetry(session, drivers_selected, title, info)
+
+            st.session_state["race_telemetry_fig"] = race_fig
+
+    # Draw the chart (always follows session_state)
+    if "race_telemetry_fig" in st.session_state:
         st.plotly_chart(
-            copy.deepcopy(race_fig),
+            copy.deepcopy(st.session_state["race_telemetry_fig"]),
             width='stretch',
             key="race_telemetry_plot",
         )
 
-#additional race info section
+# Additional info UI
 if st.session_state.get("Additional Race Info"):
-
     with st.expander("Additional Race Information", expanded=False):
         st.subheader("tbd")
+
 
 # ============================================================
 #   LAP TELEMETRY SECTION (Button 2 + Graph 2)

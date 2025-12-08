@@ -83,14 +83,6 @@ def get_safety_car_laps(session: ff1.core.Session) -> list[int]:
     
     Returns:
     - list[int]: Sorted list of lap numbers under SC or VSC.
-    
-    Example usage:
-    import fastf1 as ff1
-    session = ff1.get_session(2023, 'Monza', 'R')
-    session.load()
-    sc_laps = get_safety_car_laps(session)
-    print(sc_laps)
-    print(f"Total laps under SC/VSC: {len(sc_laps)}")
     """
     # Ensure laps are loaded
     if session.laps.empty:
@@ -123,6 +115,14 @@ def get_safety_car_laps(session: ff1.core.Session) -> list[int]:
     
     return periods
 
+#pit stop laps
+def get_pit_stops(session: ff1.core.Session, driver: str) -> list[int]:
+    # Ensure laps are loaded
+    if session.laps.empty:
+        session.load(laps=True, telemetry=False, weather=False, messages=False)
+
+    laps = session.laps
+    
 
 def driver_color_map(session, drivers_selected):
     """Assign unique line colors and dash styles per driver based on team color."""
@@ -183,3 +183,22 @@ def tire_map(session):
                 available_tires[compound] = compound
     
     return available_tires
+
+#average safety car lap time
+def get_total_lap_time(session, drivers, sc_periods):  
+    total_time = 0
+    total_laps = 0
+    for drv in drivers:
+        for start_lap, end_lap in sc_periods:
+            laps = session.laps.pick_driver(drv)
+            laps = laps[(laps["LapNumber"] >= start_lap) & (laps["LapNumber"] <= end_lap)].copy()
+            if laps.empty:
+                continue
+            laps["LapTimeSeconds"] = laps["LapTime"].dt.total_seconds()
+            valid_times = laps["LapTimeSeconds"].dropna()
+            if valid_times.empty:
+                continue
+            total_time += valid_times.sum()
+            total_laps += len(valid_times)
+    
+    return total_time / total_laps if total_laps > 0 else None

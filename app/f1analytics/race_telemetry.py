@@ -4,15 +4,22 @@ from fastf1 import plotting
 import streamlit as st
 import pandas as pd
 import numpy as np
-from f1analytics.format import (get_safety_car_laps, driver_color_map, tire_map)
-
-def race_telemetry(session, drivers_selected, title="Race Telemetry Comparison"):
-    #declear variables
+plotting.setup_mpl()
+from f1analytics.format import (get_safety_car_laps, driver_color_map, tire_map, get_total_lap_time)
+def race_telemetry(session, drivers_selected, title="Race Telemetry Comparison", info=(False, False, False)):
+    # declare variables
     tire_labels = tire_map(session)
     color_map = driver_color_map(session, drivers_selected)
     sc_periods = get_safety_car_laps(session)
+    show_sc, show_pit_stop, show_first_lap = info
     
-    #lap data
+
+     # safety car lap time
+    if show_sc:
+        sc_lap_time = get_total_lap_time(session, drivers_selected, sc_periods)
+        sc_lap_time = sc_lap_time if sc_lap_time is not None else 0
+        
+    # lap data
     laps_list = []
     for drv in drivers_selected:
         driver_laps = session.laps.pick_drivers(drv)[['LapNumber', 'LapTime', 'Compound', 'Team']]
@@ -23,46 +30,51 @@ def race_telemetry(session, drivers_selected, title="Race Telemetry Comparison")
         driver_laps['LapTimeSeconds'] = driver_laps['LapTime'].dt.total_seconds()
         driver_laps['Compound'] = driver_laps['Compound'].apply(lambda x: 'UNKNOWN' if pd.isna(x) or str(x).lower() == 'nan' else x)
         laps_list.append(driver_laps)
-
     if not laps_list:
         st.error("No valid lap times found.")
         return None
-
     df = pd.concat(laps_list, ignore_index=True)
-    global_mean = df['LapTimeSeconds'].mean()
-    margin = max(20, df['LapTimeSeconds'].std() * 3)
+    
+    # Compute overall mean (including SC)
+    overall_mean = df['LapTimeSeconds'].mean()
+    
+    # Compute non-SC data
+    non_sc_mask = ~df['LapNumber'].apply(lambda lap: any(s <= lap <= e for s, e in sc_periods))
+    non_sc_df = df[non_sc_mask]
+    non_sc_mean = non_sc_df['LapTimeSeconds'].mean() if not non_sc_df.empty else overall_mean
+        
+    # SC-ADJUSTED AVERAGE (exactly what you wanted)
+    if show_sc and sc_lap_time:
+        global_mean = non_sc_mean
+    else:
+        global_mean = overall_mean
+    
+    # Margin based on plotted data (non-SC)
+    std = non_sc_df['LapTimeSeconds'].std() if not non_sc_df.empty else df['LapTimeSeconds'].std()
+    margin = max(30, std * 3)
     y_min = global_mean - margin
     y_max = global_mean + margin
-
-    # ================================================================
-    # 5. PLOT
-    # ================================================================
+    #  PLOT
     fig = make_subplots(rows=1, cols=1, subplot_titles=("Lap Time Evolution",))
-
     for drv in drivers_selected:
         drv_data = df[df['Driver'] == drv].sort_values('LapNumber')
         if drv_data.empty:
             continue
-
         line_color, dash = color_map.get(drv, ('#808080', 'solid'))
         team = drv_data.iloc[0]['Team']
         label = f"{drv} ({team})"
-
-        # Split into clean segments (skip SC/VSC laps)
         segments = []
         current = []
         for _, row in drv_data.iterrows():
             lap = int(row['LapNumber'])
-            if any(s <= lap <= e for s, e in sc_periods):
+            if any(s <= lap <= e for s, e in sc_periods) and show_sc:
                 if current:
                     segments.append(pd.DataFrame(current))
-                    current = []
+                current = []
                 continue
             current.append(row)
         if current:
             segments.append(pd.DataFrame(current))
-
-
         for i, seg in enumerate(segments):
             if seg.empty:
                 continue
@@ -71,14 +83,25 @@ def race_telemetry(session, drivers_selected, title="Race Telemetry Comparison")
             point_labels = seg['Compound'].map(tire_labels).fillna('UNKNOWN').tolist()
             # Border widths based on colors
             border_widths = [2 if (isinstance(c, str) and c.lower() in ['#ffffff', 'white']) else 1 for c in point_colors]
+            # Add lines trace (for legend and lines, no hover)
             fig.add_trace(go.Scatter(
                 x=seg['LapNumber'],
                 y=seg['LapTimeSeconds'],
-                mode='lines+markers',
+                mode='lines',
                 name=label,
                 legendgroup=drv,
                 showlegend=(i == 0),
                 line=dict(color=line_color, width=3, dash=dash),
+                hoverinfo='skip'
+            ))
+            # Add markers trace (for tire colors, with hover, no legend)
+            fig.add_trace(go.Scatter(
+                x=seg['LapNumber'],
+                y=seg['LapTimeSeconds'],
+                mode='markers',
+                name=label,
+                legendgroup=drv,
+                showlegend=False,
                 marker=dict(
                     size=10,
                     color=point_colors,
@@ -92,12 +115,11 @@ def race_telemetry(session, drivers_selected, title="Race Telemetry Comparison")
                     "Time: %{y:.3f}s<extra></extra>"
                 )
             ))
-
     # SC / VSC shading
-    
+
     for start, end in sc_periods:
         fig.add_vrect(x0=start-0.5, x1=end+0.5, fillcolor="#FFD700", opacity=0.45,
-                      annotation_text="SC", annotation_position="top", layer="below")
+            annotation_text="SC", annotation_position="top", layer="below")
     
     # Layout
     fig.update_layout(
@@ -110,8 +132,6 @@ def race_telemetry(session, drivers_selected, title="Race Telemetry Comparison")
     fig.update_xaxes(title_text="Race Lap", tickmode='linear', dtick=1)
     fig.update_yaxes(title_text="Lap Time (s)", range=[y_min, y_max],
                      zeroline=True, zerolinecolor='red', zerolinewidth=2)
-
     fig.add_hline(y=global_mean, line=dict(color="red", width=1.5, dash="dot"),
                   annotation_text=f"Mean: {global_mean:.3f}s", annotation_position="top left")
-
     return fig
