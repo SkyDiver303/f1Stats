@@ -5,7 +5,8 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 plotting.setup_mpl()
-from f1analytics.format import (get_safety_car_laps, driver_color_map, tire_map, get_total_lap_time)
+from f1analytics.format import (get_safety_car_laps, driver_color_map, tire_map, get_total_lap_time, get_pit_lap_time, get_first_lap_time)
+
 def race_telemetry(session, drivers_selected, title="Race Telemetry Comparison", info=(False, False, False)):
     # declare variables
     tire_labels = tire_map(session)
@@ -13,48 +14,43 @@ def race_telemetry(session, drivers_selected, title="Race Telemetry Comparison",
     sc_periods = get_safety_car_laps(session)
     show_sc, show_pit_stop, show_first_lap = info
     
-
-     # safety car lap time
-    if show_sc:
-        sc_lap_time = get_total_lap_time(session, drivers_selected, sc_periods)
-        sc_lap_time = sc_lap_time if sc_lap_time is not None else 0
-        
     # lap data
     laps_list = []
     for drv in drivers_selected:
-        driver_laps = session.laps.pick_drivers(drv)[['LapNumber', 'LapTime', 'Compound', 'Team']]
+        driver_laps = session.laps.pick_drivers(drv)[['LapNumber', 'LapTime', 'Compound', 'Team', 'PitInTime', 'PitOutTime']]
         driver_laps = driver_laps.dropna(subset=['LapTime'])
         if driver_laps.empty:
             continue
         driver_laps['Driver'] = drv
         driver_laps['LapTimeSeconds'] = driver_laps['LapTime'].dt.total_seconds()
         driver_laps['Compound'] = driver_laps['Compound'].apply(lambda x: 'UNKNOWN' if pd.isna(x) or str(x).lower() == 'nan' else x)
+        driver_laps['IsPitLap'] = driver_laps['PitInTime'].notna() | driver_laps['PitOutTime'].notna()
         laps_list.append(driver_laps)
     if not laps_list:
         st.error("No valid lap times found.")
         return None
     df = pd.concat(laps_list, ignore_index=True)
     
-    # Compute overall mean (including SC)
-    overall_mean = df['LapTimeSeconds'].mean()
+    # Masks for exclusions
+    sc_mask = df['LapNumber'].apply(lambda lap: any(s <= lap <= e for s, e in sc_periods))
+    first_mask = df['LapNumber'] == 1
+    pit_mask = df['IsPitLap']
+    exclude_mask = (sc_mask & show_sc) | (first_mask & show_first_lap) | (pit_mask & show_pit_stop)
     
-    # Compute non-SC data
-    non_sc_mask = ~df['LapNumber'].apply(lambda lap: any(s <= lap <= e for s, e in sc_periods))
-    non_sc_df = df[non_sc_mask]
-    non_sc_mean = non_sc_df['LapTimeSeconds'].mean() if not non_sc_df.empty else overall_mean
-        
-    # SC-ADJUSTED AVERAGE (exactly what you wanted)
-    if show_sc and sc_lap_time:
-        global_mean = non_sc_mean
-    else:
-        global_mean = overall_mean
+    # Data frames
+    overall_df = df
+    non_excluded_df = df[~exclude_mask]
     
-    # Margin based on plotted data (non-SC)
-    std = non_sc_df['LapTimeSeconds'].std() if not non_sc_df.empty else df['LapTimeSeconds'].std()
+    # Means
+    global_mean = non_excluded_df['LapTimeSeconds'].mean() if not non_excluded_df.empty else overall_mean
+    
+    # Margin based on non-excluded data
+    std = non_excluded_df['LapTimeSeconds'].std() if not non_excluded_df.empty else overall_df['LapTimeSeconds'].std()
     margin = max(30, std * 3)
     y_min = global_mean - margin
     y_max = global_mean + margin
-    #  PLOT
+    
+    # PLOT
     fig = make_subplots(rows=1, cols=1, subplot_titles=("Lap Time Evolution",))
     for drv in drivers_selected:
         drv_data = df[df['Driver'] == drv].sort_values('LapNumber')
@@ -67,7 +63,9 @@ def race_telemetry(session, drivers_selected, title="Race Telemetry Comparison",
         current = []
         for _, row in drv_data.iterrows():
             lap = int(row['LapNumber'])
-            if any(s <= lap <= e for s, e in sc_periods) and show_sc:
+            if (any(s <= lap <= e for s, e in sc_periods) and show_sc) or \
+               (lap == 1 and show_first_lap) or \
+               (row['IsPitLap'] and show_pit_stop):
                 if current:
                     segments.append(pd.DataFrame(current))
                 current = []
@@ -115,11 +113,54 @@ def race_telemetry(session, drivers_selected, title="Race Telemetry Comparison",
                     "Time: %{y:.3f}s<extra></extra>"
                 )
             ))
-    # SC / VSC shading
+    # === SHADING FOR SC, FIRST LAP, AND PIT STOPS (with proper overlap handling) ===
 
+    # 1. Safety Car / VSC periods → Yellow
     for start, end in sc_periods:
-        fig.add_vrect(x0=start-0.5, x1=end+0.5, fillcolor="#FFD700", opacity=0.45,
-            annotation_text="SC", annotation_position="top", layer="below")
+        fig.add_vrect(
+            x0=start - 0.5, x1=end + 0.5,
+            fillcolor="#FFD700",  # Gold/Yellow
+            opacity=0.35,
+            layer="below",
+            line_width=0,
+            annotation_text="SC/VSC",
+            annotation_position="top left",
+            annotation_font_color="black",
+            annotation_font_size=11
+        )
+
+    # 2. First lap shading → Light blue-gray, only if enabled
+    if show_first_lap:
+        fig.add_vrect(
+            x0=0.5, x1=1.5,  # Lap 1
+            fillcolor="#A3BFFA",  # Soft blue
+            opacity=0.4,
+            layer="below",
+            line_width=0,
+            annotation_text="START",
+            annotation_position="top left",
+            annotation_font_color="darkblue",
+            annotation_font_size=11
+        )
+
+    # 3. Pit stop in-laps shading → Purple stripes, per driver
+    if show_pit_stop:
+        pit_laps = df[df['IsPitLap']]['LapNumber'].unique()
+        for lap in sorted(pit_laps):
+            fig.add_vrect(
+                x0=lap - 0.4, x1=lap + 0.4,  # narrower so multiple on same lap don't fully block
+                fillcolor="#C77CFF",  # Purple
+                opacity=0.5,
+                layer="below",
+                line_width=0,
+                annotation_text="PIT",
+                annotation_position="top left",
+                annotation=dict(
+                    font_size=10,
+                    font_color="purple",
+                    showarrow=False
+                )
+            )
     
     # Layout
     fig.update_layout(

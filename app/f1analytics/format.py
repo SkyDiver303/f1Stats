@@ -115,14 +115,42 @@ def get_safety_car_laps(session: ff1.core.Session) -> list[int]:
     
     return periods
 
-#pit stop laps
-def get_pit_stops(session: ff1.core.Session, driver: str) -> list[int]:
-    # Ensure laps are loaded
-    if session.laps.empty:
-        session.load(laps=True, telemetry=False, weather=False, messages=False)
-
-    laps = session.laps
+# average pit lap time
+def get_pit_lap_time(session, drivers):
+    total_time = 0
+    total_laps = 0
+    for drv in drivers:
+        laps = session.laps.pick_driver(drv)
+        pit_laps = laps[laps['PitInTime'].notna()].copy()
+        if pit_laps.empty:
+            continue
+        pit_laps["LapTimeSeconds"] = pit_laps["LapTime"].dt.total_seconds()
+        valid_times = pit_laps["LapTimeSeconds"].dropna()
+        if valid_times.empty:
+            continue
+        total_time += valid_times.sum()
+        total_laps += len(valid_times)
     
+    return total_time / total_laps if total_laps > 0 else None
+    
+
+# average first lap time
+def get_first_lap_time(session, drivers):
+    total_time = 0
+    total_laps = 0
+    for drv in drivers:
+        laps = session.laps.pick_driver(drv)
+        first_lap = laps[laps["LapNumber"] == 1].copy()
+        if first_lap.empty:
+            continue
+        first_lap["LapTimeSeconds"] = first_lap["LapTime"].dt.total_seconds()
+        valid_times = first_lap["LapTimeSeconds"].dropna()
+        if valid_times.empty:
+            continue
+        total_time += valid_times.sum()
+        total_laps += len(valid_times)
+    
+    return total_time / total_laps if total_laps > 0 else None
 
 def driver_color_map(session, drivers_selected):
     """Assign unique line colors and dash styles per driver based on team color."""

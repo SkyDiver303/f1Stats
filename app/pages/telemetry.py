@@ -1,5 +1,3 @@
-# pages/telemetry_comparison.py
-
 import streamlit as st
 import utils
 import fastf1
@@ -13,13 +11,10 @@ from f1analytics.lap_telemetry import lap_telemetry
 from f1analytics.race_telemetry import race_telemetry
 from f1analytics.format import weather_info, driver_lap_info
 import copy
-
 # --- Streamlit / plotting setup ---
 st.set_page_config(page_title="F1 Telemetry", layout="wide")
 plotting.setup_mpl(mpl_timedelta_support=True, color_scheme="fastf1")
-
 st.title("F1 Telemetry Comparison")
-
 # --- Initialize session state ---
 if "Additional Lap Info" not in st.session_state:
     st.session_state["Additional Lap Info"] = False
@@ -29,7 +24,6 @@ if "race_telemetry_fig" not in st.session_state:
     st.session_state["race_telemetry_fig"] = None
 if "telemetry_fig" not in st.session_state:
     st.session_state["telemetry_fig"] = None
-
 # --- Select year, event, session, drivers ---
 col1, col2, col3, col4 = st.columns(4)
 with col1:
@@ -38,19 +32,14 @@ with col2:
     event_name = select_event(year)
 with col3:
     session_key = select_session(year, event_name)
-
 session = load_session_cached(year, event_name, session_key)
 session.load(telemetry=False)
-
 drivers_selected = select_multiple_drivers(session)
-
 with col4:
     selected_lap = select_lap_mode(session, drivers_selected)
-
 # --- Resolve which lap(s) to use ---
 laps_all = session.laps.pick_drivers(drivers_selected)
 lap = {}
-
 if selected_lap and selected_lap > 0:
     # Explicit lap selected
     for drv in drivers_selected:
@@ -71,7 +60,6 @@ else:
             st.stop()
         lap[drv] = fastest
     lap_desc = "Fastest Lap"
-
 race_container = st.container()
 with race_container:
     race_clicked = st.button(
@@ -80,50 +68,37 @@ with race_container:
         width='stretch',
         key="btn_race",
     )
-
     # Load telemetry only once when button is clicked
     if race_clicked:
         with st.spinner("Loading full telemetry data..."):
             session.load(telemetry=True)
             st.session_state["race_loaded"] = True  # mark telemetry as ready
             st.session_state["Additional Race Info"] = True
-
     # Additional options (always visible once telemetry loaded)
     if st.session_state.get("Additional Race Info"):
-
         show_sc = st.checkbox("Don't Show Safety Car Periods", value=True)
         show_pit_stop = st.checkbox("Show Pit Stop", value=False)
         show_first_lap = st.checkbox("Show First Lap", value=False)
-
         # Build a small "options" list to pass into your telemetry function
         info = [show_sc, show_pit_stop, show_first_lap]
-
         # Only compute figure when telemetry is loaded
         if st.session_state.get("race_loaded"):
             title = f"{', '.join(drivers_selected)} | {event_name} {year} | {session.name}"
-
             # ALWAYS recompute chart with the current checkbox values
             race_fig = race_telemetry(session, drivers_selected, title, info)
-
             st.session_state["race_telemetry_fig"] = race_fig
-
     # Draw the chart (always follows session_state)
-    if "race_telemetry_fig" in st.session_state:
+    if st.session_state.get("race_telemetry_fig") is not None:
         st.plotly_chart(
             copy.deepcopy(st.session_state["race_telemetry_fig"]),
             width='stretch',
             key="race_telemetry_plot",
         )
-
 # Additional info UI
 if st.session_state.get("Additional Race Info"):
     with st.expander("Additional Race Information", expanded=False):
         st.subheader("tbd")
-
-
-# ============================================================
 #   LAP TELEMETRY SECTION (Button 2 + Graph 2)
-# ============================================================
 lap_container = st.container()
 with lap_container:
     lap_clicked = st.button(
@@ -132,7 +107,6 @@ with lap_container:
         width='stretch',
         key="btn_lap",
     )
-
     if lap_clicked:
         with st.spinner("Loading full telemetry data..."):
             session.load(telemetry=True)
@@ -140,11 +114,9 @@ with lap_container:
                 f"{', '.join(drivers_selected)} | {event_name} {year} | "
                 f"{session.name} | {lap_desc}"
             )
-
             lap_fig = lap_telemetry(session, lap, title)
             st.session_state["telemetry_fig"] = lap_fig
             st.session_state["Additional Lap Info"] = True
-
     lap_fig = st.session_state.get("telemetry_fig")
     if lap_fig is not None:
         st.plotly_chart(
@@ -152,7 +124,6 @@ with lap_container:
             width='stretch',
             key="lap_telemetry_plot",
         )
-
 #additional lap info section
 if st.session_state.get("Additional Lap Info"):
     with st.expander("Additional Lap & Driver Information", expanded=False):
@@ -165,7 +136,6 @@ if st.session_state.get("Additional Lap Info"):
             else:
                 for key, value in weather.items():
                     st.metric(label=key, value=value)
-
         # Driver lap details
         st.subheader("Selected Drivers Lap Details")
         if drivers_selected:
