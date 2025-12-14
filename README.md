@@ -1,5 +1,5 @@
 
-to run the code: run app\streamlit_app.py
+to run the code: streamlit run app\streamlit_app.py
 
 Resources used:
 Streamlit - python scripts into interactive web apps
