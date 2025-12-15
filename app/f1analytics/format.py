@@ -68,6 +68,92 @@ def driver_lap_info(drivers_selected, lap_dict):
 
     return info
 
+def driver_session_info(drivers_selected, session):
+    info = {}
+
+    driver_positions = {}
+    # Get full laps DataFrame and results for classification
+    all_laps = session.laps
+    results = session.results
+    
+    # List of drivers who were classified (finished or completed 90%+ laps, i.e., not pure DNFs)
+    classified_drivers = results[results['Status'].str.contains('Finished|Laps', na=False)]['Abbreviation'].tolist()
+    
+    # Filter laps to only include classified drivers (to ignore position changes involving DNF'd cars after retirement)
+    valid_laps = all_laps[all_laps['Driver'].isin(classified_drivers)].copy()
+    
+    # Sort by LapNumber and Position to detect overtakes
+    valid_laps = valid_laps.sort_values(['LapNumber', 'Position'])
+    for _, lap in valid_laps.iterrows():
+        lap_num = int(lap['LapNumber'])
+        driver = lap['Driver']
+        pos = int(lap['Position']) if pd.notna(lap['Position']) else None
+        if pos is not None:
+            if driver not in driver_positions:
+                driver_positions[driver] = {}
+            driver_positions[driver][lap_num] = pos
+    
+    # Calculate overtakes: for each driver, check if they improved position vs another driver between laps
+    positions_gained = {drv: 0 for drv in drivers_selected}
+    times_passed = {drv: 0 for drv in drivers_selected}
+    
+    if driver_positions:
+        all_laps_nums = sorted({lap for pos_dict in driver_positions.values() for lap in pos_dict.keys()})
+        
+        for i in range(len(all_laps_nums) - 1):
+            current_lap = all_laps_nums[i]
+            next_lap = all_laps_nums[i + 1]
+            
+            current_pos = {drv: driver_positions[drv].get(current_lap) for drv in driver_positions if current_lap in driver_positions[drv]}
+            next_pos = {drv: driver_positions[drv].get(next_lap) for drv in driver_positions if next_lap in driver_positions[drv]}
+            
+            # Only consider drivers present in both laps
+            common_drivers = set(current_pos.keys()) & set(next_pos.keys())
+            
+            for drv1 in common_drivers:
+                for drv2 in common_drivers:
+                    if drv1 == drv2:
+                        continue
+                    pos1_curr = current_pos[drv1]
+                    pos2_curr = current_pos[drv2]
+                    pos1_next = next_pos[drv1]
+                    pos2_next = next_pos[drv2]
+                    
+                    # Overtake: drv1 was behind drv2, now ahead
+                    if pos1_curr > pos2_curr and pos1_next < pos2_next:
+                        if drv1 in positions_gained:
+                            positions_gained[drv1] += 1
+                        if drv2 in times_passed:
+                            times_passed[drv2] += 1
+
+    for driver in drivers_selected:
+        driver_info_row = session.get_driver(driver)
+        grid_pos = int(driver_info_row['GridPosition']) if pd.notna(driver_info_row['GridPosition']) else None
+        final_pos = int(driver_info_row['Position']) if pd.notna(driver_info_row['Position']) else None
+        driver_laps = session.laps.pick_driver(driver)
+        
+        driver_dict = {
+            "Driver": driver_info_row['Abbreviation'],
+            "Team": driver_info_row['TeamName'],
+            "Grid Position": grid_pos if grid_pos else "N/A",
+            "Final Position": final_pos if final_pos else "N/A",
+            "Net Positions Gained": (grid_pos - final_pos) if grid_pos and final_pos else "N/A",
+            "On-Track Passes Made": positions_gained.get(driver, 0),
+            "Times Passed On-Track": times_passed.get(driver, 0),
+            "Best Lap Time": fmt(driver_laps.pick_fastest()['LapTime']),
+            "Total Laps Completed": len(driver_laps),
+            "Number of Stints": int(driver_laps['Stint'].max() if 'Stint' in driver_laps.columns else 0),
+            "Number of Pit Stops": int(driver_laps['PitInTime'].notna().sum()),
+            "Average Lap Time, (Excluding safteycars, pit stops and first lap)": fmt(valid_laps['LapTime'].mean()) if not valid_laps.empty else "N/A",
+            "Status": driver_info_row.get('Status', 'Unknown'),
+            "Points": float(driver_info_row['Points']) if 'Points' in driver_info_row and pd.notna(driver_info_row['Points']) else 0.0,
+        }
+        
+        info[driver] = driver_dict
+        print("info", info)
+    
+    return info
+
 def get_safety_car_laps(session: ff1.core.Session) -> list[int]:
     """
     A robust and reusable function to detect laps under Safety Car (SC) or Virtual Safety Car (VSC).
@@ -120,7 +206,7 @@ def get_pit_lap_time(session, drivers):
     total_time = 0
     total_laps = 0
     for drv in drivers:
-        laps = session.laps.pick_driver(drv)
+        laps = session.laps.pick_drivers(drv)
         pit_laps = laps[laps['PitInTime'].notna()].copy()
         if pit_laps.empty:
             continue
@@ -139,7 +225,7 @@ def get_first_lap_time(session, drivers):
     total_time = 0
     total_laps = 0
     for drv in drivers:
-        laps = session.laps.pick_driver(drv)
+        laps = session.laps.pick_drivers(drv)
         first_lap = laps[laps["LapNumber"] == 1].copy()
         if first_lap.empty:
             continue
@@ -218,7 +304,7 @@ def get_total_lap_time(session, drivers, sc_periods):
     total_laps = 0
     for drv in drivers:
         for start_lap, end_lap in sc_periods:
-            laps = session.laps.pick_driver(drv)
+            laps = session.laps.pick_drivers(drv)
             laps = laps[(laps["LapNumber"] >= start_lap) & (laps["LapNumber"] <= end_lap)].copy()
             if laps.empty:
                 continue

@@ -116,18 +116,20 @@ def race_telemetry(session, drivers_selected, title="Race Telemetry Comparison",
     # === SHADING FOR SC, FIRST LAP, AND PIT STOPS (with proper overlap handling) ===
 
     # 1. Safety Car / VSC periods → Yellow
-    for start, end in sc_periods:
-        fig.add_vrect(
-            x0=start - 0.5, x1=end + 0.5,
-            fillcolor="#FFD700",  # Gold/Yellow
-            opacity=0.35,
-            layer="below",
-            line_width=0,
-            annotation_text="SC/VSC",
-            annotation_position="top left",
-            annotation_font_color="black",
-            annotation_font_size=11
-        )
+    if show_sc:
+        for start, end in sc_periods:
+            print ("scpe",start,end)
+            fig.add_vrect(
+                x0=start - 0.5, x1=end + 0.5,
+                fillcolor="#FFD700",  # Gold/Yellow
+                opacity=0.4,
+                layer="below",
+                line_width=0,
+                annotation_text="SC/VSC",
+                annotation_position="top left",
+                annotation_font_color="white",
+                annotation_font_size=10
+            )
 
     # 2. First lap shading → Light blue-gray, only if enabled
     if show_first_lap:
@@ -139,36 +141,40 @@ def race_telemetry(session, drivers_selected, title="Race Telemetry Comparison",
             line_width=0,
             annotation_text="START",
             annotation_position="top left",
-            annotation_font_color="darkblue",
-            annotation_font_size=11
+            annotation_font_color="white",
+            annotation_font_size=10
         )
 
     # 3. Pit stop in-laps shading → Purple stripes, per driver
     if show_pit_stop:
         pit_laps = df[df['IsPitLap']]['LapNumber'].unique()
-        for lap in sorted(pit_laps):
+        start = pit_laps[::2]  
+        end = pit_laps[1::2]
+        for start, end in zip(start, end):
             fig.add_vrect(
-                x0=lap - 0.4, x1=lap + 0.4,  # narrower so multiple on same lap don't fully block
+                x0=start - 0.4, x1=end + 0.4,  # narrower so multiple on same lap don't fully block
                 fillcolor="#C77CFF",  # Purple
                 opacity=0.5,
                 layer="below",
                 line_width=0,
-                annotation_text="PIT",
+                annotation_text="PISTOP",
                 annotation_position="top left",
                 annotation=dict(
                     font_size=10,
-                    font_color="purple",
+                    font_color="white",
                     showarrow=False
                 )
             )
     
     # Layout
     fig.update_layout(
+        title=dict(text=title, font=dict(size=18, family="Arial Black"), x=0.5),
         height=1000,
-        title=f"{title} | {session.name} {session.event.year}",
         hovermode="x unified",
         template="plotly_white",
-        legend=dict(orientation="h", y=1.05, x=1, xanchor="right", yanchor="top"),
+        legend=dict(title="Drivers", orientation="h",
+                    yanchor="bottom", y=1.02, xanchor="right", x=1),
+        margin=dict(t=100, b=60)
     )
     fig.update_xaxes(title_text="Race Lap", tickmode='linear', dtick=1)
     fig.update_yaxes(title_text="Lap Time (s)", range=[y_min, y_max],

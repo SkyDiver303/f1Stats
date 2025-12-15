@@ -9,13 +9,12 @@ from f1analytics.selectors import (
 )
 from f1analytics.lap_telemetry import lap_telemetry
 from f1analytics.race_telemetry import race_telemetry
-from f1analytics.format import weather_info, driver_lap_info
+from f1analytics.format import (weather_info, driver_lap_info, driver_session_info)
 import copy
 # --- Streamlit / plotting setup ---
 st.set_page_config(page_title="F1 Telemetry", layout="wide")
 plotting.setup_mpl(mpl_timedelta_support=True, color_scheme="fastf1")
 st.title("F1 Telemetry Comparison")
-# --- Initialize session state ---
 if "Additional Lap Info" not in st.session_state:
     st.session_state["Additional Lap Info"] = False
 if "Additional Race Info" not in st.session_state:
@@ -63,7 +62,7 @@ else:
 race_container = st.container()
 with race_container:
     race_clicked = st.button(
-        "Compare Race Telemetry",
+        "Race Telemetry",
         type="primary",
         width='stretch',
         key="btn_race",
@@ -72,33 +71,61 @@ with race_container:
     if race_clicked:
         with st.spinner("Loading full telemetry data..."):
             session.load(telemetry=True)
-            st.session_state["race_loaded"] = True  # mark telemetry as ready
+            st.session_state["race_loaded"] = True 
             st.session_state["Additional Race Info"] = True
-    # Additional options (always visible once telemetry loaded)
+
     if st.session_state.get("Additional Race Info"):
-        show_sc = st.checkbox("Don't Show Safety Car Periods", value=True)
-        show_pit_stop = st.checkbox("Show Pit Stop", value=False)
-        show_first_lap = st.checkbox("Show First Lap", value=False)
-        # Build a small "options" list to pass into your telemetry function
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            show_sc = st.checkbox("Safety Car Periods", value=False)
+        with col2:
+            show_pit_stop = st.checkbox("Pit Stop", value=False)
+        with col3:
+            show_first_lap = st.checkbox("First Lap", value=False)
         info = [show_sc, show_pit_stop, show_first_lap]
-        # Only compute figure when telemetry is loaded
+
         if st.session_state.get("race_loaded"):
-            title = f"{', '.join(drivers_selected)} | {event_name} {year} | {session.name}"
-            # ALWAYS recompute chart with the current checkbox values
+            title = (
+                f"{', '.join(drivers_selected)} | {event_name} {year} | "
+                f"{session.name}"
+            )
             race_fig = race_telemetry(session, drivers_selected, title, info)
             st.session_state["race_telemetry_fig"] = race_fig
-    # Draw the chart (always follows session_state)
     if st.session_state.get("race_telemetry_fig") is not None:
         st.plotly_chart(
             copy.deepcopy(st.session_state["race_telemetry_fig"]),
             width='stretch',
             key="race_telemetry_plot",
         )
-# Additional info UI
 if st.session_state.get("Additional Race Info"):
     with st.expander("Additional Race Information", expanded=False):
-        st.subheader("tbd")
-#   LAP TELEMETRY SECTION (Button 2 + Graph 2)
+        st.subheader("Session Weather")
+        with st.expander("Session Weather Information", expanded=False):
+            st.subheader("Weather")
+            weather = weather_info(session_data=session)
+            if "Weather" in weather:
+                st.info(weather["Weather"])
+            else:
+                for key, value in weather.items():
+                    st.metric(label=key, value=value)
+
+        st.subheader("Selected Drivers session Details")
+        if drivers_selected:
+            driver_info = driver_session_info(drivers_selected, session)
+            for driver_code, info in driver_info.items():
+                with st.expander(f"{driver_code} - ({info['Team']})"):
+                    c1, c2 = st.columns(2)
+                    for idx, (k, v) in enumerate(info.items()):
+                        # Skip non-metric fields
+                        if k in ["Driver", "Team"]:
+                            continue
+                        col = c1 if idx % 2 == 0 else c2
+                        col.metric(label=k, value=v)
+        else:
+            st.caption("Select one or more drivers to see detailed lap info.")
+
+
 lap_container = st.container()
 with lap_container:
     lap_clicked = st.button(
@@ -128,6 +155,7 @@ with lap_container:
 if st.session_state.get("Additional Lap Info"):
     with st.expander("Additional Lap & Driver Information", expanded=False):
         # Weather Info
+        st.subheader("Session Weather")
         with st.expander("Session Weather Information", expanded=False):
             st.subheader("Weather")
             weather = weather_info(session_data=session)

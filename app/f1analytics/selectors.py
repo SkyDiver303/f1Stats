@@ -88,7 +88,7 @@ def select_multiple_drivers(
 
 
     if default_drivers is None:
-        default = drivers[:2] if len(drivers) >= 2 else drivers
+        default = drivers[:1] if len(drivers) >= 1 else drivers
     else:
         default = [d for d in default_drivers if d in drivers]
         if len(default) < min_selections and drivers:
